@@ -1,5 +1,5 @@
 # Build stage
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app 
 
@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 # Production stage - nginx for serving static files
-FROM nginx:1.27-alpine AS runner
+FROM nginx:1.31-alpine AS runner
 
 # Copy static files
 COPY --from=builder --chown=nginx:nginx /app/out /usr/share/nginx/html
@@ -28,6 +28,11 @@ server {
     
     # Hide nginx version
     server_tokens off;
+
+    # Log the real client IP from X-Forwarded-For when the request comes via the k3s ingress (pod CIDR)
+    set_real_ip_from 10.42.0.0/16;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
     
     # Security headers
     add_header X-Frame-Options "SAMEORIGIN" always;
@@ -66,6 +71,6 @@ USER nginx
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/ || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
